@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from switchbot import SwitchbotModel
+from custom_components.switchbot_enhanced._ble import SwitchbotModel
 
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.switchbot_enhanced.binary_sensor import (
@@ -265,7 +265,7 @@ async def test_weather_condition_select(mock_meter_pro_coordinator):
     assert "pouring" in entity.options
     assert entity.entity_registry_enabled_default is False
 
-    from switchbot import MeterProWeatherIcon
+    from custom_components.switchbot_enhanced._ble import MeterProWeatherIcon
     mock_meter_pro_coordinator.device.get_weather = AsyncMock(
         return_value={"icon": MeterProWeatherIcon.SUNNY}
     )
@@ -417,8 +417,10 @@ async def test_meter_pro_buttons(mock_meter_pro_co2_coordinator):
     await force_btn.async_press()
     mock_meter_pro_co2_coordinator.device.force_new_co2_measurement.assert_awaited_once_with(readback=True)
 
-    await calib_btn.async_press()
-    mock_meter_pro_co2_coordinator.device.calibrate_co2_sensor.assert_awaited_once()
+    with patch.object(calib_btn.wizard, "open") as opened:
+        await calib_btn.async_press()
+        opened.assert_called_once()
+    mock_meter_pro_co2_coordinator.device.calibrate_co2_sensor.assert_not_awaited()
 
     await silence_btn.async_press()
     mock_meter_pro_co2_coordinator.device.silence_alarm.assert_awaited_once()
@@ -601,6 +603,9 @@ async def test_firmware_diagnostic_sensor(mock_meter_pro_coordinator):
 async def test_usb_c_status_binary_sensor(mock_meter_pro_co2_coordinator):
     """Test USB-C status diagnostic binary sensor."""
     mock_meter_pro_co2_coordinator.device.parsed_data = {"power_type_c": True}
+    # Mirror SwitchbotDevice._override_state updating the advertisement cache.
+    device = mock_meter_pro_co2_coordinator.device
+    device._override_state.side_effect = device.parsed_data.update
     mock_meter_pro_co2_coordinator.device.get_power_status = AsyncMock(
         return_value={"plugged_in": True}
     )
@@ -612,4 +617,22 @@ async def test_usb_c_status_binary_sensor(mock_meter_pro_co2_coordinator):
         return_value={"plugged_in": False}
     )
     await sensor._async_read_value()
+    device._override_state.assert_called_once_with({"power_type_c": False})
     assert sensor.is_on is False
+
+
+async def test_signal_refresh_uses_scanner_cache(mock_meter_pro_co2_coordinator):
+    from custom_components.switchbot_enhanced import sensor
+
+    coord = mock_meter_pro_co2_coordinator
+    coord.connectable = True
+    signal = sensor.SwitchbotRSSISensor(coord, "rssi")
+    assert not signal.entity_registry_enabled_default
+    signal.hass = MagicMock()
+    with patch.object(sensor, "async_last_service_info") as lookup:
+        lookup.return_value.rssi = -72
+        assert signal.native_value == -72
+        lookup.return_value.rssi = -127
+        assert signal.native_value is None
+        await signal.async_update()
+        coord.device.update.assert_not_called()

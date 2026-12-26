@@ -215,6 +215,9 @@
     }
   },
   "exceptions": {
+    "history_requires_co2": {
+      "message": "History requires a Meter Pro CO₂."
+    },
     "advertising_state_error": {
       "message": "{address} is not advertising state"
     },
@@ -238,9 +241,11 @@
     "step": {
       "init": {
         "data": {
+          "outdoor_co2": "Outdoor CO₂ sensor",
           "retry_count": "Retry count"
         },
         "data_description": {
+          "outdoor_co2": "Detected automatically from Outdoor Environment or Open-Meteo Air Quality. Choose a sensor if you have several locations.",
           "retry_count": "How many times to retry sending commands to your SwitchBot devices"
         }
       }

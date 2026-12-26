@@ -58,3 +58,13 @@ meter_pro_set_external_sensor_mac:
       default: true
       selector:
         boolean:
+
+get_meter_history:
+  name: Get Meter Pro CO₂ history
+  description: Return up to seven days of cached samples with Unix timestamps. Requires an administrator.
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: switchbot_enhanced

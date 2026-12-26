@@ -2,7 +2,8 @@
 
 This integration (`switchbot_enhanced`) is a fork of Home Assistant core's
 `switchbot` integration, slimmed to Meter Pro / Meter Pro CO2. The BLE
-library comes from the `feature/meter-pro-co2` branch of
+transport comes from Home Assistant’s built-in SwitchBot integration.
+The local Meter Pro commands come from the `feature/meter-pro-co2` branch of
 `mathismueller/pySwitchbot` (itself branched from `sblibs/pySwitchbot`).
 Upstream moves on both sides, so this file records where we stand and how
 to pull upstream work in.
@@ -12,7 +13,7 @@ to pull upstream work in.
 | Upstream | State |
 | --- | --- |
 | `homeassistant/core` `switchbot/` component | Reviewed through `12f6a28` (2026-11-05). Ported: `None`-returning config entry methods, dropped `_set_confirm_only`. Already aligned: `connectivity`, `categories`, deferred-first-read polling, non-blocking migration, `ConfigType` import source, typed config entries. |
-| `sblibs/pySwitchbot` (via our fork branch) | Fork branch includes everything through upstream `3.1.0` (`6d4feac`); zero upstream commits outstanding. Manifest pins fork commit `87e9d51`. Upstream has **not** merged weather/threshold/calibration/external-MAC support, so the fork branch is still required. |
+| `sblibs/pySwitchbot` | Home Assistant supplies the transport. Meter-specific code and tests were adapted from [mathismueller/pySwitchbot at 87e9d51](https://github.com/mathismueller/pySwitchbot/tree/87e9d5157a4c7b097cbf465aae81ed8fe490dc55) under the MIT license in `_ble/LICENSE`. |
 
 ## Intentional divergences (do not "port back")
 
@@ -50,25 +51,13 @@ gh api repos/home-assistant/core/commits/<FULL_SHA> \
 #    run hassfest + HACS validation, note the new HEAD SHA here.
 ```
 
-### B. pySwitchbot library (two hops: upstream → fork branch → manifest pin)
+### B. Meter Pro protocol
 
-```bash
-# 1. In the pySwitchbot clone, check what's new upstream:
-git fetch upstream
-git log --oneline <LAST_SYNCED_UPSTREAM_SHA>..upstream/main
-# 2. Rebase the feature branch, run its pytest suite:
-git checkout feature/meter-pro-co2
-git rebase upstream/main
-cd pySwitchbot && ../.venv/bin/pytest tests/test_meter_pro.py tests/test_meter_pro_weather.py
-git push --force-with-lease
-# 3. Pin the new fork commit in this repo's manifest.json
-#    ("PySwitchbot@git+https://github.com/mathismueller/pySwitchbot.git@<SHA>"),
-#    update the SHA in the table above, push, and cut a release.
-```
+Review changes to the fork’s Meter Pro commands and parser against `custom_components/switchbot_enhanced/_ble/`. Keep the connection guard and notification cleanup when porting protocol changes. Core and Enhanced share the installed PySwitchbot package, so avoid modifying shared parser results or replacing its classes.
 
-The manifest deliberately pins a **commit SHA**, not the branch: every
-library change lands here as an explicit, reviewable bump instead of a
-silent moving target.
+Run `python -m pytest -q` in a Home Assistant development environment with its SwitchBot and Bluetooth requirements, pytest and pytest-asyncio. Install Playwright and its Chromium browser to include the wizard tests. Test both import orders and the oldest supported Home Assistant release when updating the transport.
+
+The dialog loads when the first CO₂ entry starts. Its script URL uses a content hash. Add translations in `wizard_strings/<language>.json` alongside the English catalog. Translations are rendered as text.
 
 ## The long-term fix
 

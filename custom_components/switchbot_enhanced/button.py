@@ -4,7 +4,7 @@ import contextlib
 import logging
 from typing import override
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components import bluetooth
 from homeassistant.components.button import ButtonEntity
@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
+from .calibration import BUTTONS, Calibration
 from .entity import SwitchbotEntity, exception_handler
 
 _LOGGER = logging.getLogger(__name__)
@@ -165,17 +166,27 @@ class SwitchBotMeterProCO2CalibrateButton(SwitchbotEntity, ButtonEntity):
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.base_unique_id}_calibrate_co2"
 
-    @exception_handler
+        self.wizard = Calibration(self)
+
+    @property
+    def extra_state_attributes(self):
+        return {**super().extra_state_attributes,
+                "calibration_phase": self.wizard.phase,
+                "calibration_until": self.wizard.until}
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        buttons = self.hass.data[BUTTONS]
+        buttons[self.entity_id] = self.wizard
+        self.async_on_remove(lambda: buttons.pop(self.entity_id, None))
+        self.async_on_remove(self.wizard.close)
+        if previous := await self.async_get_last_state():
+            self.wizard.restore(previous.attributes)
+
     @override
     async def async_press(self) -> None:
-        """Trigger CO2 recalibration."""
-        if self.hass:
-            with contextlib.suppress(Exception):
-                if ble_device := bluetooth.async_ble_device_from_address(
-                    self.hass, self._address, connectable=True
-                ):
-                    self._device._device = ble_device
-        await self._device.calibrate_co2_sensor()
+        """Show instructions. The explicit confirmation sends the command."""
+        self.wizard.open(self._context.user_id if self._context else None)
 
 
 class SwitchBotMeterProCO2SilenceAlarmButton(SwitchbotEntity, ButtonEntity):

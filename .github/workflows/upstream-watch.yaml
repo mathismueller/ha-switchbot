@@ -40,7 +40,7 @@ jobs:
             echo "$LIB_RELEASES"
             echo ""
             echo "Our fork branch HEAD: \`mathismueller/pySwitchbot@feature/meter-pro-co2\` = \`$FORK_SHA\`"
-            echo "(manifest pins a commit SHA — bump it to take new library code.)"
+            echo "(Review Meter Pro changes against the local _ble module. See docs/FORK.md.)"
           } > /tmp/upstream-report.md
       - name: Open or update tracking issue
         env:

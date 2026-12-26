@@ -6,14 +6,15 @@ try:
 except ImportError:
     import voluptuous as vol
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components import bluetooth
 from homeassistant.const import ATTR_DEVICE_ID
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, service
 
+from .history import UNITS
 from .const import DOMAIN
 from .coordinator import SwitchbotConfigEntry
 
@@ -124,9 +125,25 @@ async def async_meter_pro_set_external_sensor_mac(call: ServiceCall) -> None:
     )
 
 
+async def async_get_meter_history(call: ServiceCall) -> dict:
+    """Return stored samples without opening a Bluetooth connection."""
+    entry = _async_get_switchbot_entry_for_device_id(call.hass, call.data[ATTR_DEVICE_ID])
+    history = entry.runtime_data.settings.history
+    if history is None:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="history_requires_co2"
+        )
+    return {"units": {"timestamp": "Unix seconds", **UNITS}, "records": history.records()}
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Set up the services for the SwitchBot integration."""
+    service.async_register_admin_service(
+        hass, DOMAIN, "get_meter_history", async_get_meter_history,
+        schema=vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string}),
+        supports_response=SupportsResponse.ONLY,
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_SET_WEATHER,

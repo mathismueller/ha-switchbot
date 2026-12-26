@@ -68,7 +68,7 @@ Runs side-by-side with the core Home Assistant `switchbot` integration under its
 * **Refresh Temperature & Humidity (`button.refresh_measurements`)**: Immediately trigger an environmental sensor (temperature and humidity) measurement refresh on the hardware (simulates top button press; does not perform CO2 sampling).
 * **Force CO2 Measurement (`button.force_co2_measurement`)**: Trigger an immediate, fresh NDIR CO2 sensor measurement regardless of the sleep interval, polling the result and updating Home Assistant sensor state.
 * **Silence Alarm (`button.silence_alarm`)**: Mute the active alarm buzzer sound and stop screen flashing.
-* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Start the 5-minute automated CO2 sensor recalibration routine (place device in ventilated outdoor air first).
+* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Open the guided outdoor CO₂ calibration wizard. Only the final confirmation starts calibration.
 
 ### 5. Diagnostic Sensors (`sensor` & `binary_sensor`)
 * **Firmware Version (`sensor.firmware`)**: Diagnostic sensor displaying the device firmware version (e.g. `1.5`), polled and cached from device basic info.
@@ -93,6 +93,31 @@ Runs side-by-side with the core Home Assistant `switchbot` integration under its
   ```
 
 ---
+
+## Guided CO₂ calibration
+
+Refresh Home Assistant after upgrading. On the Meter Pro CO₂ device page, press **Calibrate CO₂ sensor**. This opens a local dialog. Automations that press the button no longer start a calibration.
+
+1. Place the meter outdoors in a dry, shaded spot within Bluetooth range. Leave the vents clear and stay away from exhaust. Leave **Outdoor Sensor Display** unchanged. It selects a display source.
+2. Tap **It’s outside** and wait one minute. Use **Skip** only if it has already spent a minute at this spot.
+3. Tap **Start calibration** once. Leave the meter still for five minutes. Tap the device button in Home Assistant again to reopen the timer. If the start is uncertain, wait for the full timer before retrying.
+4. Check the reading outside. The meter can acknowledge the start but does not report a final result. The summary waits for a changed CO₂ value so that an earlier sample is not presented as new. An unchanged measurement can also show **No change yet**.
+
+The summary automatically shows an outdoor estimate when **Outdoor Environment** or **Open-Meteo Air Quality** provides one readable CO₂ sensor in ppm. If you have several locations, select **Outdoor CO₂ sensor** in the integration options. Without a usable sensor the row stays hidden. The estimate is for comparison only. Enhanced sends no location or weather request and never uses the estimate to adjust the meter. See [SwitchBot’s instructions](https://support.switch-bot.com/hc/en-us/articles/26500991854487-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor).
+
+### Stored readings after a Bluetooth gap
+
+The Meter Pro CO₂ keeps recording while out of range. Enhanced checks for stored temperature, humidity and CO₂ during scheduled settings reads and after reconnection. Keep the meter in range while it catches up. The first batch reads up to 32 samples. Catch-up batches read up to 128 samples every two minutes while the link is available. Background reads pause during calibration preparation. The newest sample may wait for its pair. The meter estimates timestamps and may repeat a CO₂ value across samples. When memory fills, Enhanced uses overlapping measurements to align downloads. Identical samples can leave the timing uncertain by one recording interval.
+
+- For individual readings, run **SwitchBot Enhanced → Get Meter Pro CO₂ history** (`switchbot_enhanced.get_meter_history`) in **Developer tools → Actions** as an administrator. Select the device and read the response. The local cache returns up to seven days or 5,040 samples, whichever is smaller, with Unix timestamps in seconds. Removing the integration entry deletes its cache. Recorder keeps previously imported hourly statistics. Adding the device again creates a new statistics series.
+- With Recorder enabled, use a statistics graph card with `switchbot_enhanced:meter_<lowercase_entry_id>_co2`, `_temperature` or `_humidity`. Search for the device name and “stored” in Developer tools → Statistics. The hourly minimum, mean and maximum use available samples once a later hour arrives. Live entity graphs retain their gaps and old samples do not trigger live automations.
+
+
+## Bluetooth and settings
+
+The wizard shows the signal received by a connectable scanner. The colors are approximate. A recent broadcast does not guarantee a two-way connection. Enable **Bluetooth signal** under Diagnostics to graph the signal separately.
+
+Settings share one Bluetooth session per meter after startup and then every 15 minutes. A failed connection retries after two minutes. If the scanner has no recent broadcast, Home Assistant checks its cache every 15 seconds. This does not change the meter’s sampling interval.
 
 ## Installation
 

@@ -7,8 +7,8 @@ package) is intentionally left untouched.
 
 from enum import StrEnum
 
-import switchbot
-from switchbot import SwitchbotModel
+from . import _ble as switchbot
+from ._ble import SwitchbotModel
 
 DOMAIN = "switchbot_enhanced"
 MANUFACTURER = "switchbot"
@@ -55,5 +55,6 @@ DEFAULT_RETRY_COUNT = 3
 
 # Config Options
 CONF_RETRY_COUNT = "retry_count"
+CONF_OUTDOOR_CO2 = "outdoor_co2"
 CONF_KEY_ID = "key_id"
 CONF_ENCRYPTION_KEY = "encryption_key"

@@ -3,8 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from bleak.backends.device import BLEDevice
-import switchbot
-from switchbot import SwitchbotModel
+from custom_components.switchbot_enhanced import _ble as switchbot
+from custom_components.switchbot_enhanced._ble import SwitchbotModel
 
 from custom_components.switchbot_enhanced.coordinator import SwitchbotDataUpdateCoordinator
 
@@ -114,6 +114,7 @@ def mock_meter_pro_co2_coordinator(mock_meter_pro_co2_device, mock_ble_device):
     """Create a mock SwitchbotDataUpdateCoordinator for Meter Pro CO2."""
     coord = MagicMock(spec=SwitchbotDataUpdateCoordinator)
     coord.device = mock_meter_pro_co2_device
+    coord.settings = MagicMock()
     coord.ble_device = mock_ble_device
     coord.base_unique_id = "aa:bb:cc:dd:ee:ff"
     coord.device_name = "Meter Pro CO2 Test"

@@ -3,7 +3,7 @@
 import logging
 from typing import Any, override
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components.switch import (
     SwitchDeviceClass,
@@ -200,7 +200,7 @@ class SwitchBotMeterProButtonToggleUnitSwitch(
     @override
     async def _async_read_value(self) -> None:
         """Fetch button function behavior from device."""
-        btn = await self._device.get_button_function()
+        btn = await self._read_once(self._device.get_button_function)
         self._attr_is_on = btn["change_unit"]
         self._device._button_change_unit = self._attr_is_on
 
@@ -247,7 +247,7 @@ class SwitchBotMeterProButtonToggleDataSourceSwitch(
     @override
     async def _async_read_value(self) -> None:
         """Fetch button function behavior from device."""
-        btn = await self._device.get_button_function()
+        btn = await self._read_once(self._device.get_button_function)
         self._attr_is_on = btn["change_data_source"]
         self._device._button_change_data_source = self._attr_is_on
 

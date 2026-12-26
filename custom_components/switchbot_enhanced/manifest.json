@@ -1,6 +1,7 @@
 {
   "domain": "switchbot_enhanced",
   "name": "SwitchBot Meter Pro (Enhanced)",
+  "after_dependencies": ["recorder"],
   "bluetooth": [
     {
       "connectable": false,
@@ -33,15 +34,13 @@
   ],
   "config_flow": true,
   "connectivity": ["bluetooth"],
-  "dependencies": ["bluetooth_adapters"],
+  "dependencies": ["bluetooth_adapters", "frontend", "http", "persistent_notification", "switchbot"],
   "documentation": "https://github.com/mathismueller/ha-switchbot",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/mathismueller/ha-switchbot/issues",
   "loggers": ["switchbot"],
   "quality_scale": "gold",
-  "requirements": [
-    "PySwitchbot@git+https://github.com/mathismueller/pySwitchbot.git@87e9d5157a4c7b097cbf465aae81ed8fe490dc55"
-  ],
+  "requirements": [],
   "version": "2.0.0"
 }

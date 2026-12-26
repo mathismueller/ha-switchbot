@@ -2,9 +2,10 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import override
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components.bluetooth import async_last_service_info
 from homeassistant.components.sensor import (
@@ -19,7 +20,8 @@ from homeassistant.const import (
     UnitOfRatio,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
@@ -39,10 +41,10 @@ SENSOR_TYPES: dict[str, SwitchBotSensorEntityDescription] = {
     "rssi": SwitchBotSensorEntityDescription(
         key="rssi",
         translation_key="bluetooth_signal",
+        entity_registry_enabled_default=False,
         native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
         state_class=SensorStateClass.MEASUREMENT,
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     "battery": SwitchBotSensorEntityDescription(
@@ -81,7 +83,7 @@ async def async_setup_entry(
     """Set up Switchbot sensor based on a config entry."""
     coordinator = entry.runtime_data
     parsed_data = coordinator.device.parsed_data
-    sensors: set[str] = {sensor for sensor in parsed_data if sensor in SENSOR_TYPES}
+    sensors: set[str] = {sensor for sensor in parsed_data if sensor in SENSOR_TYPES and sensor != "rssi"}
     sensor_entities: list[SensorEntity] = [
         SwitchBotSensor(coordinator, sensor) for sensor in sensors
     ]
@@ -149,6 +151,24 @@ class SwitchBotSensor(SwitchbotEntity, SensorEntity):
 class SwitchbotRSSISensor(SwitchBotSensor):
     """Representation of a Switchbot RSSI sensor."""
 
+    @override
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # The coordinator filters broadcasts with unchanged environmental data.
+        # Read the scanner cache even when only the signal strength changes.
+        @callback
+        def refresh(_now):
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            async_track_time_interval(self.hass, refresh, timedelta(seconds=10))
+        )
+
+    @override
+    async def async_update(self) -> None:
+        """Explicit refreshes also read the local cache without a BLE connection."""
+
+
     @property
     @override
     def native_value(self) -> str | int | None:
@@ -160,5 +180,5 @@ class SwitchbotRSSISensor(SwitchBotSensor):
         if service_info := async_last_service_info(
             self.hass, self._address, self.coordinator.connectable
         ):
-            return service_info.rssi
+            return service_info.rssi if -127 < service_info.rssi < 0 else None
         return None

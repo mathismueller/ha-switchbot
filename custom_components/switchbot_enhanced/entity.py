@@ -1,24 +1,21 @@
 """An abstract class common to all Switchbot entities."""
 
 from collections.abc import Callable, Coroutine, Mapping
-import contextlib
+from dataclasses import replace
 import logging
 from typing import Any, Concatenate, override
 
-from bleak.exc import BleakError
-import switchbot
-from switchbot import Switchbot, SwitchbotDevice, SwitchbotOperationError
+from . import _ble as switchbot
+from ._ble import Switchbot, SwitchbotDevice, SwitchbotOperationError
 
-from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.passive_update_coordinator import (
     PassiveBluetoothCoordinatorEntity,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import ToggleEntity
-from homeassistant.helpers.start import async_at_started
 
 from .const import DOMAIN, MANUFACTURER
 from .coordinator import SwitchbotDataUpdateCoordinator
@@ -81,13 +78,11 @@ class SwitchbotEntity(
         """Update the entity attributes."""
         if (
             self._attr_device_info
-            and self._attr_device_info.get("sw_version") is None
+            and self._attr_device_info.sw_version is None
             and (fw := self.parsed_data.get("firmware")) is not None
         ):
             sw_str = f"{fw:.1f}" if isinstance(fw, (int, float)) else str(fw)
-            self._attr_device_info = DeviceInfo(
-                **{**self._attr_device_info, "sw_version": sw_str}
-            )
+            self._attr_device_info = replace(self._attr_device_info, sw_version=sw_str)
 
     @callback
     @override
@@ -119,60 +114,44 @@ class SwitchbotConnectionPolledEntity(SwitchbotEntity):
     Bluetooth adapter, so the first read is deferred until startup is over.
     """
 
+    _settings_cache: dict | None = None
+
     @property
     @override
     def should_poll(self) -> bool:
-        """Poll, since the value is only readable over a connection."""
-        return True
+        """The per-device settings poller handles scheduled reads."""
+        return False
 
     async def _async_read_value(self) -> None:
-        """Read the value from the device into the entity attributes."""
         raise NotImplementedError
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Register callbacks and read the value once startup is over."""
         await super().async_added_to_hass()
-        self.async_on_remove(async_at_started(self.hass, self._async_hass_started))
+        readers = self.coordinator.settings.readers
+        readers[self] = None
+        self.async_on_remove(lambda: readers.pop(self, None))
 
-    @callback
-    def _async_hass_started(self, _hass: HomeAssistant) -> None:
-        """Read the value now that startup is no longer in the way."""
-        # A background task so a stuck connect is cancelled when the entry
-        # unloads instead of holding up shutdown.
-        self.coordinator.config_entry.async_create_background_task(
-            self.hass,
-            self.async_update_ha_state(force_refresh=True),
-            f"switchbot_enhanced read {self.entity_id}",
-        )
+    async def async_read_settings(self, cache: dict) -> None:
+        """Only reuse results within this batch, never for writes."""
+        self._settings_cache = cache
+        try:
+            await self._async_read_value()
+        finally:
+            self._settings_cache = None
+
+    async def _read_once(self, getter):
+        cache = self._settings_cache
+        if cache is None:
+            return await getter()
+        if getter not in cache:
+            cache[getter] = await getter()
+        return cache[getter]
 
     @override
     async def async_update(self) -> None:
-        """Read the value from the device."""
-        ble_device = None
-        if self.hass:
-            with contextlib.suppress(Exception):
-                ble_device = bluetooth.async_ble_device_from_address(
-                    self.hass, self._address, connectable=True
-                )
-        if ble_device:
-            self._device._device = ble_device
-        else:
-            _LOGGER.debug("No connectable path to %s, skipping update", self._address)
-            return
-        try:
-            if self.coordinator.device.parsed_data.get("firmware") is None:
-                with contextlib.suppress(Exception):
-                    await self._device.get_basic_info()
-            await self._async_read_value()
-        except (SwitchbotOperationError, BleakError):
-            _LOGGER.debug(
-                "Failed to read %s from %s",
-                self.entity_id,
-                self._address,
-                exc_info=True,
-            )
-            return
+        """Support an explicit homeassistant.update_entity request."""
+        await self.coordinator.settings.read(self)
 
 
 def exception_handler[_EntityT: SwitchbotEntity, **_P](

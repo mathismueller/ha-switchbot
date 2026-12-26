@@ -7,8 +7,9 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, override
 
-import switchbot
-from switchbot import SwitchbotModel
+from . import _ble as switchbot
+from ._ble import SwitchbotModel
+from .settings_poll import SettingsPoller
 
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.active_update_coordinator import (
@@ -59,6 +60,7 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         self.base_unique_id = base_unique_id
         self.model = model
         self.config_entry = config_entry
+        self.settings = SettingsPoller(self)
         self._ready_event = asyncio.Event()
         self._was_unavailable = True
 
@@ -72,6 +74,7 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         # and we actually have a way to connect to the device
         return (
             self.hass.state is CoreState.running
+            and not self.device.calibration_active
             and self.connectable
             and self.device.poll_needed(seconds_since_last_poll)
             and bool(
@@ -121,6 +124,8 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         )
         if not self.device.advertisement_changed(adv) and not self._was_unavailable:
             return
+        if self._was_unavailable:
+            self.settings.on_reconnect()
         self._was_unavailable = False
         _LOGGER.info("Device %s is online", self.device_name)
         self.device.update_from_advertisement(adv)

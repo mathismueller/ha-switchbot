@@ -1,12 +1,11 @@
 """Select platform for SwitchBot Meter Pro."""
 
 import contextlib
-from datetime import timedelta
 import logging
 from typing import override
 
-import switchbot
-from switchbot import MeterProWeatherIcon
+from . import _ble as switchbot
+from ._ble import MeterProWeatherIcon
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
@@ -19,7 +18,6 @@ from .entity import SwitchbotConnectionPolledEntity, exception_handler
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
-SCAN_INTERVAL = timedelta(days=7)
 TIME_FORMAT_12H = "12h"
 TIME_FORMAT_24H = "24h"
 TIME_FORMAT_OPTIONS = [TIME_FORMAT_12H, TIME_FORMAT_24H]

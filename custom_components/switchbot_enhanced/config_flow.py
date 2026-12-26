@@ -4,7 +4,7 @@ import logging
 from typing import Any, override
 
 import probatio
-from switchbot import (
+from ._ble import (
     SwitchbotAccountConnectionError,
     SwitchBotAdvertisement,
     SwitchbotApiError,
@@ -33,11 +33,13 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_ENCRYPTION_KEY,
     CONF_KEY_ID,
+    CONF_OUTDOOR_CO2,
     CONF_RETRY_COUNT,
     CONNECTABLE_SUPPORTED_MODEL_TYPES,
     DEFAULT_RETRY_COUNT,
@@ -468,6 +470,16 @@ class SwitchbotOptionsFlowHandler(OptionsFlow):
             ): int
         }
 
+        if self.config_entry.data.get(CONF_SENSOR_TYPE) == "meter_pro_co2":
+            options[probatio.Optional(
+                CONF_OUTDOOR_CO2,
+                description={"suggested_value": self.config_entry.options.get(CONF_OUTDOOR_CO2)},
+            )] = selector.EntitySelector(
+                selector.EntitySelectorConfig(filter=[
+                    selector.EntityFilterSelectorConfig(domain="sensor", integration=domain, device_class="carbon_dioxide")
+                    for domain in ("outdoor_environment", "open_meteo_air_quality")
+                ])
+            )
         return self.async_show_form(
             step_id="init", data_schema=probatio.Schema(options)
         )
